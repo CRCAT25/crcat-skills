@@ -12,6 +12,7 @@ Recipe distilled from the first three Mẹ Thiên Nhiên episodes, all approved 
 | 1 | Trái Đất ra đời: 4,6 tỷ năm trong 4 phút | 3:42 | the engine, one-shot continuity, real field recordings |
 | 2 | Sóng thần | ~4:00 | the ray-marched coast + ocean worlds, Shorts |
 | 3 | Nếu siêu bão mạnh nhất lịch sử đổ bộ thì sao? | 4:24 | holds, linked transitions, motion blur, narration-cue HUD, per-scene score, re-voicing |
+| 7 | Nếu động đất 9,5 độ xảy ra ngay dưới Hà Nội thì sao? | — | photoreal street kit: PBR scans + HDRI sky, Rapier collapse, rope sim, injured people, clash checks (8.5/10 from the user) |
 
 Copy the latest episode's format unless the user asks for a change.
 
@@ -19,18 +20,22 @@ Everything lives in this folder (`~/.claude/skills/oneshot-3d-science-film`, wri
 
 - `template/` is the episode engine: three.js scenes rendered in headless Chrome, chunked render, HUD overlay,
   audio mix, music bed/score, voice placement, captions, review server. `scripts/init_film.py` copies it.
-- `scripts/make_shorts.py` cuts a delivered episode into vertical Shorts.
+- `scripts/make_shorts.py` cuts a delivered episode into vertical Shorts; `scripts/fetch_polyhaven.py` fetches
+  CC0 texture scans and HDRI skies for the photoreal look.
 - `references/`: `film3d.md` (engine, scene contract, holds, transitions, motion blur, HUD, render lessons),
   `sound-voice.md` (SFX, music, voice, captions), `publish-studio.md` (package, delivery, Studio, playlist),
-  `shorts.md` (cutting, uploading and scheduling Shorts).
+  `shorts.md` (cutting, uploading and scheduling Shorts), `street-quake.md` (**the photoreal ground-level look**:
+  real-photo materials and sky, buildings that break under physics, cables, trees, people who get hurt, clipping checks).
 - `examples/sieu-bao/` (Tập 3, the most complete: storm/coast/orbit worlds, full HUD, score) and
-  `examples/trai-dat/` (Tập 1: Theia impact, dinosaur valley).
+  `examples/trai-dat/` (Tập 1: Theia impact, dinosaur valley) and `examples/dong-dat/` (Tập 7: the street
+  collapse shot `q_pho2` with its whole `lib/`).
 
 The channel root is the folder you work in (projects in `ai-video-projects/<slug>/`, finished videos in
 `videos/<Tiêu đề>/`). Read its `channel.md` first when it exists. Reply to the user in Vietnamese.
 
 Requirements: macOS with an Apple GPU (Chrome runs with `--use-angle=metal`), Google Chrome, Node 18+, ffmpeg on
-PATH, Python 3 with Pillow. The template's `npm install` brings three 0.180.0 and playwright-core 1.62.1.
+PATH, Python 3 with Pillow. The template's `npm install` brings three 0.180.0, playwright-core 1.62.1 and
+@dimforge/rapier3d-compat 0.21.0 (physics).
 
 ## The format
 
@@ -59,7 +64,9 @@ PATH, Python 3 with Pillow. The template's `npm install` brings three 0.180.0 an
    node_modules and the audio library from the previous episode, `--from` picks which).
 3. **Build scenes** one by one in `phim3d/scenes/`, checking stills and contact sheets yourself
    ([references/film3d.md](references/film3d.md)). Reuse the worlds in `examples/sieu-bao/lib/` for sea,
-   coast, weather or orbit.
+   coast, weather or orbit. **Anything at street level (houses, people, trees, cars) follows
+   [references/street-quake.md](references/street-quake.md)**: photo-scanned PBR + HDRI, no fog, physics, and the
+   clipping checks; read full-resolution crops of every still before showing the user.
 4. **Silent 540p draft** of the whole film on the review page (`python3 review/serve.py 8797`; it supports
    seeking). Iterate until the user approves look, story and speed. **No voice, no final render before this.**
 5. **Voice:** `script_phim3d.md` + `audio/vo/lines.json` against the approved draft; show the script; then the free channel

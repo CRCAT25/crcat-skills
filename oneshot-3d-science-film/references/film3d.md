@@ -109,9 +109,16 @@ bending palms, sideways rain and spume around the camera from one `k` (0 calm �
 downwind (`debris.js`); the surge raises the sea level over the village. Keep the camera above the waves (13 → 12 m
 went under them once).
 
+## Ground-level realism (Episode 7)
+
+Street scenes with houses, people and trees use the photoreal kit in [street-quake.md](street-quake.md): photo-scanned
+PBR materials and a real HDRI sky instead of procedural shading and fog, Rapier collapses played back from a
+record, Verlet cables, `clash.js` to prove nothing passes through anything. The user's bar: "rất thật và rõ nét".
+
 ## Speed of rendering (M-series Mac, GPU-bound)
 
-About 0.4 s/frame at 540p, 1.3 s at 1080p, 4.5 s at 4K. Rendering chunks in parallel does not help (one GPU).
+About 0.4 s/frame at 540p, 1.3 s at 1080p, 4.5 s at 4K for the ray-marched worlds; the rasterised street kit
+runs ~0.17 s/frame at 1080p. Rendering chunks in parallel does not help (one GPU).
 A 4-minute 1080p60 film is ~14,000 frames ≈ 5 hours, so render the final overnight or while the voice is made.
 **1080p60 only.** 4K waits until the channel has 1,000 subscribers.
 
