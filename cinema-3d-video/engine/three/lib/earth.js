@@ -1,0 +1,42 @@
+// Earth at night from orbit. Radius 1 = 6371 km. City lights are NASA Black Marble 2016 (public domain): the whole globe at 8k plus a sharp inset (240 px per degree) for South-East Asia.
+import * as THREE from 'three';
+import { load } from 'lib/cam.js';
+export const KM = 1 / 6371, ll = (lat, lon, km = 0) => { const a = lat * Math.PI / 180, b = lon * Math.PI / 180, r = 1 + km * KM; return [r * Math.cos(a) * Math.cos(b), r * Math.sin(a), -r * Math.cos(a) * Math.sin(b)]; };
+const N = `
+float h1(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+vec3 h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h1(i), h1(i + vec3(1,0,0)), f.x), mix(h1(i + vec3(0,1,0)), h1(i + vec3(1,1,0)), f.x), f.y), mix(mix(h1(i + vec3(0,0,1)), h1(i + vec3(1,0,1)), f.x), mix(h1(i + vec3(0,1,1)), h1(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p, int n){ float a = .5, s = 0.; for (int i = 0; i < 9; i++) { if (i >= n) break; s += a * vn(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+uniform sampler2D tG, tI; uniform vec4 box; uniform float T;
+vec2 uvG(vec3 n){ return vec2(atan(-n.z, n.x) / 6.2831853 + .5, asin(clamp(n.y, -1., 1.)) / 3.14159265 + .5); }
+vec3 marble(vec3 n, float bias){ vec2 g = uvG(n); vec3 a = texture2D(tG, g, bias).rgb; vec2 d = vec2(g.x * 360. - 180., g.y * 180. - 90.), q = (d - box.xy) / (box.zw - box.xy); vec2 e = smoothstep(vec2(0.), vec2(.04), q) * smoothstep(vec2(0.), vec2(.04), 1. - q); return mix(a, texture2D(tI, q, bias).rgb, e.x * e.y); }
+vec3 lights(vec3 c){ float k = smoothstep(.10, .95, c.r * 1.15 - c.b * .35); return mix(vec3(1., .47, .16), vec3(1., .74, .44), k * k) * (k * .10 + k * k * .35 + k * k * k * k * 1.5); }
+// the grid fails in patches: every patch has its own hour, flickers twice, then stays dark
+#ifndef POWER_FN
+float power(vec3 n){ vec3 p = n * 46. + (vec3(vn(n * 90.), vn(n * 90. + 9.), vn(n * 90. + 23.)) - .5) * 1.6, i = floor(p); float b = 9., o = 0.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 c = i + vec3(x, y, z), r = c + h3(c) - p; float d = dot(r, r); if (d < b) { b = d; o = h1(c + 5.); } } float off = mix(T0, T1, o) , a = T - off; if (a < 0.) return 1.; if (a < .5) return step(.5, fract(a * 6. + o * 9.)) * (1. - a) * .8; return 0.; }
+#endif
+`;
+/** earth(renderer, {off:[t0,t1], moon:[x,y,z], storms:[[lat,lon],..], dots:[[lat,lon,strength],..], power, uni}) -> {group, set(t), U}. off = the seconds between which the lights go out; leave it out to keep them on.
+ *  power = GLSL text of your own `float power(vec3 n)` (n = place on the unit globe, T = seconds; h1 h3 vn fbm are there) with its uniforms in uni. dots = up to 8 small lights the 2016 map misses (islands). clear = [lat, lon, degrees] keeps clouds away from a place. */
+export async function earth(renderer, { off = [1e6, 1e6 + 1], moon = [.3, .8, .5], cloud = 1, storms = [], glow = 1, glint = 1, dots = [], clear = null, power = '', uni = {} } = {}) {
+  const G = new THREE.Group(), [tG, tI] = await Promise.all([load('/assets/nasa/night_8k.jpg', true, renderer), load('/assets/nasa/night_sea_l94_128_n0_30.jpg', true, renderer)]); tI.wrapS = tI.wrapT = THREE.ClampToEdgeWrapping; tI.anisotropy = tG.anisotropy = 16;
+  const U = { tG: { value: tG }, tI: { value: tI }, box: { value: new THREE.Vector4(94, 0, 128, 30) }, T: { value: 0 }, M: { value: new THREE.Vector3(...moon).normalize() }, st: { value: Array.from({ length: 6 }, (_, i) => { const s = storms[i]; return s ? new THREE.Vector4(...ll(s[0], s[1]), s[2] ?? i * 1.7) : new THREE.Vector4(0, 0, 0, 0); }) }, cl: { value: cloud }, glow: { value: glow }, gl: { value: glint }, dt: { value: Array.from({ length: 8 }, (_, i) => dots[i] ? new THREE.Vector4(...ll(dots[i][0], dots[i][1]), dots[i][2] ?? 1) : new THREE.Vector4(0, 0, 0, 0)) }, cr: { value: clear ? new THREE.Vector4(...ll(clear[0], clear[1]), clear[2] / 57.3) : new THREE.Vector4(0, 0, 0, 0) }, ...uni };
+  const D = `#define T0 ${off[0].toFixed(3)}\n#define T1 ${off[1].toFixed(3)}\n${power ? '#define POWER_FN\n' : ''}`, V = 'varying vec3 n, w; void main(){ n = normalize(position); vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }', S = new THREE.SphereGeometry(1, 720, 360);
+  const cover = power + `\nuniform float cl; uniform vec4 cr; float cover(vec3 n){ float open = cr.w > 0. ? smoothstep(cr.w * .45, cr.w, distance(n, cr.xyz) + (vn(n * 14.) - .5) * cr.w * .5) : 1.; vec3 p = n * 9.; p += (vec3(fbm(p, 3), fbm(p + 17., 3), fbm(p + 31., 3)) - .5) * .9; float big = fbm(p * .8 + 3., 4), f = fbm(p * 7. + T * .004, 8), puff = 1. - abs(fbm(p * 26. + f * 2., 5) * 2. - 1.); return clamp(smoothstep(.53, .78, big * .66 + f * .30 + (puff - .6) * .16) * cl * open, 0., 1.); }`;
+  const ground = new THREE.Mesh(S, new THREE.ShaderMaterial({ uniforms: U, vertexShader: V, fragmentShader: D + N + cover + `varying vec3 n, w; uniform vec3 M; uniform float gl; uniform vec4 dt[8];
+    void main(){ vec3 m = normalize(n), v = normalize(cameraPosition - w), c = marble(m, 0.); float mu = max(dot(m, v), 0.), sea = smoothstep(.0032, .0017, c.g) , ml = max(dot(m, M), 0.);
+      float relief = fbm(m * 220., 5); vec3 land = vec3(.62, .86, 1.) * (.0016 + min(c.g, .0075) * 1.5) * (.4 + 1.2 * relief), b = mix(land * (.5 + 1.2 * ml), vec3(.0008, .0018, .0040), sea);
+      vec3 hv = normalize(v + M); float ru = vn(m * 900.) * .5 + vn(m * 2600.) * .5; b += sea * vec3(.35, .45, .60) * (pow(max(dot(m, hv), 0.), 260.) * .06 + pow(max(dot(m, hv), 0.), 22.) * .035) * gl * (.6 + ru);
+      float sh = cover(normalize(m + M * .0012)); b *= 1. - .6 * sh; float grain = vn(m * 2100.) * .6 + vn(m * 5200.) * .4; b += lights(c) * power(m) * (.45 + 2.6 * grain * grain * grain * 2.2) * 1.15;
+      vec3 soft = lights(marble(m, 5.)) * power(m); b += soft * .10; for (int i = 0; i < 8; i++) { float d = distance(m, dt[i].xyz); b += vec3(1., .74, .44) * dt[i].w * exp(-d * d * 1.6e6) * power(m); }
+      float a = pow(1. - mu, 5.); b = mix(b, vec3(.010, .022, .050), clamp(a * .9 + .06, 0., 1.) * .9); gl_FragColor = vec4(b, 1.); }` })); G.add(ground);
+  const clouds = new THREE.Mesh(S, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: V, fragmentShader: D + N + cover + `varying vec3 n, w; uniform vec3 M; uniform vec4 st[6];
+    void main(){ vec3 m = normalize(n), v = normalize(cameraPosition - w); float c = cover(m); if (c < .004) discard; float e = cover(normalize(m + M * .0022)), lit = clamp(.55 + (c - e) * 2.6, 0., 1.4), mu = max(dot(m, v), 0.);
+      vec3 b = vec3(.030, .040, .058) * lit * (.35 + .65 * max(dot(m, M), 0.)); b += (lights(marble(m, 4.)) * .30 + lights(marble(m, 6.)) * .30) * power(m) * (.35 + c * .5);
+      for (int i = 0; i < 6; i++) { if (dot(st[i].xyz, st[i].xyz) < .5) continue; float q = T * .9 + st[i].w * 3.7, k = floor(q), f = fract(q), r = h1(vec3(k, float(i), 3.)); vec3 o = normalize(st[i].xyz + (h3(vec3(k, float(i), 8.)) - .5) * .05); float p = step(.35, r) * (exp(-f * 26.) + .8 * exp(-abs(f - .13) * 60.) + .5 * exp(-abs(f - .22) * 50.)), d = distance(m, o); b += vec3(.62, .74, 1.) * p * (exp(-d * d * 90000.) * 1.3 + exp(-d * d * 14000.) * .22) * (.25 + 1.5 * c * c); }
+      b = mix(b, vec3(.012, .026, .056), pow(1. - mu, 5.) * .8); gl_FragColor = vec4(b, c * .93); }` })); clouds.scale.setScalar(1.0016); clouds.renderOrder = 2; G.add(clouds);
+  const air = new THREE.Mesh(new THREE.SphereGeometry(1.05, 360, 180), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { glow: U.glow }, vertexShader: V, fragmentShader: `varying vec3 n, w; uniform float glow;
+    void main(){ vec3 d = normalize(w - cameraPosition); float t = -dot(cameraPosition, d), h = (length(cameraPosition + d * t) - 1.) * 6371.; h = max(h, 0.); if (t < 0.) discard;
+      vec3 b = vec3(.040, .105, .235) * exp(-h / 11.) + vec3(.012, .030, .075) * exp(-h / 34.); float g = exp(-pow((h - 92.) / 9., 2.)), o = smoothstep(96., 60., h) * smoothstep(0., 60., h); b += vec3(.018, .034, .016) * g + vec3(.004, .008, .006) * o + vec3(.010, .004, .003) * exp(-pow((h - 180.) / 70., 2.)) * .3; gl_FragColor = vec4(b * glow, 1.); }` })); air.renderOrder = 1; G.add(air);
+  return { group: G, set(t) { U.T.value = t; }, U };
+}

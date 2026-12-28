@@ -1,0 +1,9 @@
+{
+ "name": "cinema-3d-three",
+ "private": true,
+ "type": "module",
+ "dependencies": {
+  "three": "0.188.0",
+  "playwright-core": "1.62.1"
+ }
+}

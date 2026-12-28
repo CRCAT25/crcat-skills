@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","lib/":"/lib/"}}</script></head><body>
+<script>{ const q = new URLSearchParams(location.search); globalThis.PXREF = 1080; globalThis.PXF = (+q.get('h') || 1080) / 1080; globalThis.SAMPLES = +q.get('n') || 16; globalThis.FPS = +q.get('fps') || 60; }</script>
+<script type="module">
+import * as THREE from 'three';
+import { makePost } from '/lib/post.js';
+const q = new URLSearchParams(location.search), FILM = await import(q.get('film') || '/film.js'), { SCENES } = FILM, W = +q.get('w') || 1920, H = +q.get('h') || 1080;
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
+try {
+  const post = makePost(renderer, W, H), DUR = SCENES[SCENES.length - 1].t1; window.DUR = FILM.END || DUR; let live = null, id = null;
+  window.frame = async (t) => {
+    const sc = SCENES.find((s) => t >= s.t0 && t < s.t1) || SCENES[SCENES.length - 1];
+    if (id !== sc.id) { live && live.dispose && live.dispose(); const m = await import('/scenes/' + sc.id + '.js'); live = await m.build({ THREE, renderer, W, H, dur: sc.t1 - sc.t0, opt: sc.opt || {} }); id = sc.id; }
+    post.render(live, t - sc.t0); renderer.getContext().finish(); if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost at t=' + t);
+    return renderer.domElement.toDataURL('image/jpeg', 0.98).slice(23);
+  };
+  window.READY = true;
+} catch (e) { window.ERR = String(e.stack || e); }
+</script></body></html>
